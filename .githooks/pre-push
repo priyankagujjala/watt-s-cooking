@@ -1,0 +1,17 @@
+#!/bin/sh
+# Scan every commit that is about to be pushed.
+PY=""
+for c in python3 python py; do
+  if "$c" -c "" >/dev/null 2>&1; then PY="$c"; break; fi
+done
+[ -z "$PY" ] && { echo "pre-push: Python not found"; exit 1; }
+ZERO=0000000000000000000000000000000000000000
+while read local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$ZERO" ] && continue
+  if [ "$remote_sha" = "$ZERO" ]; then
+    "$PY" scripts/check_secrets.py --range "$local_sha" --not --remotes || exit 1
+  else
+    "$PY" scripts/check_secrets.py --range "$remote_sha..$local_sha" || exit 1
+  fi
+done
+exit 0

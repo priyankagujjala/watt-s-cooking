@@ -1,0 +1,50 @@
+# secrets and env
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+credentials*.json
+secrets.*
+wpa_supplicant.conf
+
+# runtime data and state
+*.db
+*.sqlite
+*.sqlite3
+*.log
+logs/
+data/
+pgdata/
+mosquitto/data/
+mosquitto/log/
+mosquitto/passwd
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# node
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+
+# os / editor / agent scratch
+.DS_Store
+.idea/
+*.swp
+.antigravity/
+.gemini/
