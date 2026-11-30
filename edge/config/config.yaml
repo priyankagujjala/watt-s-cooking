@@ -1,0 +1,56 @@
+# Edge controller configuration
+device_id: pi-home-01
+
+# Sensor and control loop
+tick_interval_s: 1
+
+# Power limits (watts)
+overload_limit_w: 4000
+peak_limit_w: 2500
+hysteresis_w: 200
+
+# Timing guards (seconds)
+min_on_s: 30
+min_off_s: 60
+
+# Sensor fault tolerance
+sensor_fault_threshold: 3
+
+# Load priority: shed order (1 = first to shed). Lighting is never shed.
+appliances:
+  ac:
+    shed_order: 1
+    sheddable: true
+    rated_w_home: 1500
+    rated_w_bench: 100
+  ev_charger:
+    shed_order: 2
+    sheddable: true
+    rated_w_home: 3300
+    rated_w_bench: 60
+  water_heater:
+    shed_order: 3
+    sheddable: true
+    rated_w_home: 2000
+    rated_w_bench: 100
+  lighting:
+    shed_order: null
+    sheddable: false
+    rated_w_home: 200
+    rated_w_bench: 40
+
+# Profile: "home" for realistic wattages, "bench" for small bulbs
+profile: bench
+
+# MQTT
+mqtt:
+  host: ${MQTT_HOST:-localhost}
+  port: ${MQTT_PORT:-1883}
+  username: ${MQTT_USERNAME:-}
+  password: ${MQTT_PASSWORD:-}
+  keepalive_s: 30
+  reconnect_min_s: 1
+  reconnect_max_s: 30
+
+# SQLite
+db_path: ${EDGE_DB_PATH:-./data/edge.db}
