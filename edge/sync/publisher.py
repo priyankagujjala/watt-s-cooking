@@ -37,6 +37,7 @@ class Publisher:
         self._reconnect_delay = float(mqtt_config.get("reconnect_min_s", 1))
         self._reconnect_min = float(mqtt_config.get("reconnect_min_s", 1))
         self._reconnect_max = float(mqtt_config.get("reconnect_max_s", 30))
+        self._next_reconnect_at = 0.0
 
     @property
     def connected(self) -> bool:
@@ -58,15 +59,24 @@ class Publisher:
         logger.warning("Network cut simulated for %.0f seconds", duration_s)
 
     def connect(self) -> bool:
-        """Attempt to connect to the MQTT broker. Returns success."""
+        """Attempt to connect to the MQTT broker. Non-blocking backoff. Returns success."""
         if self.is_network_cut():
+            return False
+        if time.time() < self._next_reconnect_at:
             return False
         try:
             import paho.mqtt.client as mqtt
-            self._client = mqtt.Client(
-                client_id=self._device_id,
-                clean_session=False,
-            )
+            if hasattr(mqtt, "CallbackAPIVersion"):
+                self._client = mqtt.Client(
+                    callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+                    client_id=self._device_id,
+                    clean_session=False,
+                )
+            else:
+                self._client = mqtt.Client(
+                    client_id=self._device_id,
+                    clean_session=False,
+                )
 
             # Set Last Will
             will_payload = json.dumps({
@@ -95,15 +105,17 @@ class Publisher:
                                  keepalive=int(self._config.get("keepalive_s", 30)))
             self._client.loop_start()
             self._reconnect_delay = self._reconnect_min
+            self._next_reconnect_at = 0.0
             return True
         except Exception as e:
             logger.error("MQTT connect failed: %s", e)
-            self._backoff()
+            self._schedule_backoff()
             return False
 
-    def _on_connect(self, client: Any, userdata: Any, flags: Any, rc: int) -> None:
+    def _on_connect(self, client: Any, userdata: Any, flags: Any, rc: Any, properties: Any = None) -> None:
         self._connected = True
-        logger.info("MQTT connected (rc=%d)", rc)
+        self._reconnect_delay = self._reconnect_min
+        logger.info("MQTT connected (rc=%s)", rc)
         # Subscribe to incoming topics
         topics = [
             (f"home/{self._device_id}/ack", 1),
@@ -115,9 +127,10 @@ class Publisher:
         # Publish online status
         self._publish_status(True)
 
-    def _on_disconnect(self, client: Any, userdata: Any, rc: int) -> None:
+    def _on_disconnect(self, client: Any, userdata: Any, *args: Any) -> None:
         self._connected = False
-        logger.warning("MQTT disconnected (rc=%d)", rc)
+        self._schedule_backoff()
+        logger.warning("MQTT disconnected (args=%s)", args)
 
     def _on_message(self, client: Any, userdata: Any, msg: Any) -> None:
         try:
@@ -216,10 +229,10 @@ class Publisher:
                 payload, qos=1, retain=True,
             )
 
-    def _backoff(self) -> None:
-        """Exponential backoff with jitter."""
+    def _schedule_backoff(self) -> None:
+        """Schedule next reconnect attempt with exponential backoff and jitter (non-blocking)."""
         jitter = random.uniform(0, self._reconnect_delay * 0.1)
-        time.sleep(self._reconnect_delay + jitter)
+        self._next_reconnect_at = time.time() + self._reconnect_delay + jitter
         self._reconnect_delay = min(
             self._reconnect_delay * 2, self._reconnect_max
         )

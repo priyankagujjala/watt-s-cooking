@@ -57,12 +57,12 @@ class Outbox:
         self._conn.commit()
         return cur.rowcount
 
-    def get_unacked(self, limit: int = 200) -> List[Dict[str, Any]]:
-        """Return unacked entries in ascending seq order."""
+    def get_unacked(self, limit: int = 200, min_seq: int = 0) -> List[Dict[str, Any]]:
+        """Return unacked entries in ascending seq order starting at min_seq."""
         rows = self._conn.execute(
             "SELECT seq, kind, ts, payload_json FROM outbox "
-            "WHERE acked = 0 ORDER BY seq ASC LIMIT ?",
-            (limit,),
+            "WHERE acked = 0 AND seq >= ? ORDER BY seq ASC LIMIT ?",
+            (min_seq, limit),
         ).fetchall()
         return [
             {
@@ -85,9 +85,9 @@ class Outbox:
         """Delete acked rows older than max_age_hours."""
         import datetime
         cutoff = (
-            datetime.datetime.utcnow()
+            datetime.datetime.now(datetime.timezone.utc)
             - datetime.timedelta(hours=max_age_hours)
-        ).isoformat() + "Z"
+        ).strftime("%Y-%m-%dT%H:%M:%SZ")
         cur = self._conn.execute(
             "DELETE FROM outbox WHERE acked = 1 AND ts < ?",
             (cutoff,),

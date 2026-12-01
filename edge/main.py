@@ -45,8 +45,9 @@ class EdgeController:
         self.running = False
 
         # HAL
-        self.sensor = create_sensor_reader()
-        self.relays = create_relay_bank()
+        hw_config = config.get("hardware", {})
+        self.sensor = create_sensor_reader(hw_config)
+        self.relays = create_relay_bank(hw_config)
 
         # Simulator (only if MOCK)
         self.simulator: Optional[HouseholdSimulator] = None
@@ -72,7 +73,11 @@ class EdgeController:
         self.overrides: Dict[str, dict] = {}
         self.last_change_ts: Dict[str, float] = {}
         self.sensor_fault_count = 0
+        self.sensor_fault_active = False
         self.last_reading = None
+        self._was_connected = False
+        self._last_sync_attempt_ts = 0.0
+        self._sync_cursor_seq = 0
 
         # KPI
         self.kpi = KPICollector()
@@ -123,10 +128,19 @@ class EdgeController:
         logger.info("Received command: %s", payload.get("cmd_id"))
         ack = self.cmd_handler.handle(payload)
         self.publisher.publish_cmd_ack(self.device_id, ack)
+        if ack.get("sent_ts") and ack.get("applied_ts"):
+            try:
+                sent_dt = datetime.fromisoformat(ack["sent_ts"].replace("Z", "+00:00"))
+                app_dt = datetime.fromisoformat(ack["applied_ts"].replace("Z", "+00:00"))
+                self.kpi.record_command_rtt((app_dt - sent_dt).total_seconds() * 1000.0)
+            except (ValueError, TypeError):
+                pass
 
     def _on_ack(self, payload: dict) -> None:
         up_to = payload.get("up_to_seq", 0)
         count = self.outbox.ack_up_to(up_to)
+        if up_to > self._sync_cursor_seq:
+            self._sync_cursor_seq = up_to
         logger.info("Acked up to seq %d (%d rows)", up_to, count)
 
     def _on_ping(self, payload: dict) -> None:
@@ -169,13 +183,27 @@ class EdgeController:
         if not reading.success:
             self.sensor_fault_count += 1
             self.kpi.record_sensor_fault()
-            if self.sensor_fault_count >= self.config.get("sensor_fault_threshold", 3):
-                logger.error("Sensor fault threshold reached, holding states")
-                # Still write telemetry with last known values
-                if self.last_reading:
-                    reading = self.last_reading
+            threshold = self.config.get("sensor_fault_threshold", 3)
+            if self.sensor_fault_count >= threshold and not self.sensor_fault_active:
+                self.sensor_fault_active = True
+                logger.error("Sensor fault threshold (%d) reached, holding states", threshold)
+                ts = _utcnow()
+                event_data = {
+                    "relay": "all",
+                    "state": True,
+                    "reason": "sensor_fault",
+                    "detected_ts": ts,
+                    "actuated_ts": ts,
+                    "detect_to_actuate_ms": 0.0,
+                }
+                seq = self.outbox.append("relay_event", ts, event_data)
+                self.publisher.publish_envelope(
+                    self.device_id, seq, "relay_event", ts, event_data,
+                )
+                self.kpi.record_outbox_send()
             return
         self.sensor_fault_count = 0
+        self.sensor_fault_active = False
         self.last_reading = reading
 
         # Determine tariff band
@@ -269,9 +297,14 @@ class EdgeController:
         )
         self.kpi.record_outbox_send()
 
-        # Flush sync backlog if connected
-        if self.publisher.connected:
-            self._flush_sync()
+        # Flush sync backlog on reconnect or periodically for unacked backlog
+        is_connected = self.publisher.connected
+        if is_connected:
+            if not self._was_connected:
+                # Just reconnected: reset sync cursor so all unacked rows get flushed
+                self._sync_cursor_seq = 0
+            self._flush_sync(current_live_seq=seq)
+        self._was_connected = is_connected
 
         # Periodic pruning (every 100 ticks ~ 100s)
         if seq % 100 == 0:
@@ -279,18 +312,26 @@ class EdgeController:
             if pruned > 0:
                 logger.info("Pruned %d old acked outbox rows", pruned)
 
-    def _flush_sync(self) -> None:
-        """Send unacked outbox entries as sync batches."""
+    def _flush_sync(self, current_live_seq: int) -> None:
+        """Send unacked outbox entries (prior to current live tick) as sync batches."""
+        now = time.time()
+        # On reconnect (_sync_cursor_seq == 0), flush immediately; otherwise wait 5s between retries
+        if self._sync_cursor_seq > 0 and (now - self._last_sync_attempt_ts) < 5.0:
+            return
+        cursor = 0 if (now - self._last_sync_attempt_ts) >= 5.0 else self._sync_cursor_seq
         while True:
-            unacked = self.outbox.get_unacked(limit=200)
-            if not unacked:
+            unacked = self.outbox.get_unacked(limit=200, min_seq=cursor + 1)
+            batch = [item for item in unacked if item["seq"] < current_live_seq]
+            if not batch:
                 break
-            # Only send items that haven't just been published live
-            # (they may not be acked yet, but they were sent on 'up')
-            # For now, let the cloud handle dedup
-            self.publisher.publish_sync_batch(self.device_id, unacked)
-            # Don't tight-loop
-            break
+            sent = self.publisher.publish_sync_batch(self.device_id, batch)
+            if not sent:
+                break
+            self._last_sync_attempt_ts = now
+            cursor = batch[-1]["seq"]
+            self._sync_cursor_seq = cursor
+            if len(unacked) < 200:
+                break
 
     def run(self) -> None:
         """Main control loop."""
