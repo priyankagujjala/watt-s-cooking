@@ -1,10 +1,11 @@
 import express from 'express';
 import cors from 'cors';
+import { createApiRouter } from './routes/api.js';
 
 /**
- * Create the Express application with health check and API routes.
+ * Create the Express application with health check, API routes, and safe error handling.
  */
-export function createApp({ config, pool, mqttService }) {
+export function createApp({ config, pool, mqttService, log }) {
   const app = express();
 
   const corsOptions = config.corsOrigin === '*'
@@ -29,6 +30,13 @@ export function createApp({ config, pool, mqttService }) {
       mqtt: mqttOk ? 'up' : 'down',
       ts: new Date().toISOString(),
     });
+  });
+
+  app.use('/api', createApiRouter({ config, pool, mqttService, log }));
+
+  app.use((err, _req, res, _next) => {
+    log?.error('Unhandled API error', { error: err });
+    res.status(500).json({ error: 'Internal server error' });
   });
 
   return app;

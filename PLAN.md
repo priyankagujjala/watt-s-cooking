@@ -28,8 +28,8 @@ See the full execution plan in [wattscooking.md](../wattscooking.md) (kept outsi
 - [x] **T1.5** `cloud/docker-compose.yml` (Mosquitto + PostgreSQL from `.env`), SQL migrations (`cloud/db/migrations/001_initial.sql`), and migration runner (`cloud/db/migrate.js`)
 - [x] **T1.6** Node service scaffold (`cloud/src/config.js`, redacting `cloud/src/logger.js`, `/health` endpoint)
 - [x] **T1.7** MQTT subscriber (`cloud/src/mqtt.js`) and idempotent `up` ingest (`cloud/src/ingest.js`)
-- [ ] **T2.4** REST API (`/api/live`, `/api/readings`, `/api/relays`, `/api/relay-events`, `POST /api/commands`) and WebSocket `/ws`
-- [ ] **T2.5** Dashboard scaffold (Vite + React + Recharts router) and Live page
+- [x] **T2.4** REST API (`/api/live`, `/api/readings`, `/api/relays`, `/api/relay-events`, `POST /api/commands`) and WebSocket `/ws`
+- [x] **T2.5** Dashboard scaffold (Vite + React + Recharts router) and Live page
 - [ ] **T3.3** Idempotent `sync` batch ingest, `sync_state` tracking, gap detection, cumulative `ack` publisher
 - [ ] **T3.4** Device online/offline from Last Will + silence timeout, ping/pong RTT, Live page controls & command history
 - [ ] **T4.3** Cost, baseline vs actual, savings %, peak reduction %, solar self-consumption %, and `/api/kpi`

@@ -12,7 +12,15 @@ export function parseTopic(topic) {
 /**
  * Create and manage the cloud MQTT client and topic subscriptions.
  */
-export function createMqttService({ config, log, onUp }) {
+export function createMqttService({
+  config,
+  log,
+  onUp,
+  onSync,
+  onStatus,
+  onCmdAck,
+  onPong,
+}) {
   const opts = {
     clientId: `wattscooking-cloud-${Math.random().toString(16).slice(2, 8)}`,
     clean: true,
@@ -26,14 +34,26 @@ export function createMqttService({ config, log, onUp }) {
   const client = mqtt.connect(config.mqtt.url, opts);
   let connected = false;
 
+  const handlers = {
+    up: onUp,
+    sync: onSync,
+    status: onStatus,
+    cmd_ack: onCmdAck,
+    pong: onPong,
+  };
+
   client.on('connect', () => {
     connected = true;
     log.info('MQTT connected', { host: config.mqtt.host, port: config.mqtt.port });
-    client.subscribe(['home/+/up'], { qos: 1 }, (err) => {
-      if (err) {
-        log.error('MQTT subscribe failed', { error: err });
-      }
-    });
+    client.subscribe(
+      ['home/+/up', 'home/+/sync', 'home/+/status', 'home/+/cmd_ack', 'home/+/pong'],
+      { qos: 1 },
+      (err) => {
+        if (err) {
+          log.error('MQTT subscribe failed', { error: err });
+        }
+      },
+    );
   });
 
   client.on('reconnect', () => {
@@ -54,15 +74,16 @@ export function createMqttService({ config, log, onUp }) {
     let payload;
     try {
       payload = JSON.parse(payloadBuf.toString('utf8'));
-    } catch (err) {
+    } catch {
       log.warn('Malformed JSON on MQTT topic', { topic });
       return;
     }
 
+    const handler = handlers[parsed.channel];
+    if (!handler) return;
+
     try {
-      if (parsed.channel === 'up' && onUp) {
-        await onUp(parsed.deviceId, payload);
-      }
+      await handler(parsed.deviceId, payload);
     } catch (err) {
       log.error('Error handling MQTT message', { topic, error: err });
     }
