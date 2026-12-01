@@ -8,7 +8,7 @@ See the full execution plan in [wattscooking.md](../wattscooking.md) (kept outsi
 - [x] **T0.3** Git hooks enabled (`core.hooksPath .githooks`)
 - [x] **T0.4** Guard self-test verified
 - [x] **T0.5** Push bootstrap commit to `main` (`a0ef01e`)
-- [ ] **T1.1** `docs/contracts.md` drafted (awaiting A+B approval)
+- [x] **T1.1** `docs/contracts.md` drafted (approved by A+B)
 - [x] **T1.2** HAL base interfaces & mocks (`edge/hal/`)
 - [x] **T1.3** Household & solar simulator (`edge/simulator/household.py`)
 - [x] **T1.4** Edge main loop, config loader (`edge/main.py`, `edge/config_loader.py`)
@@ -21,3 +21,21 @@ See the full execution plan in [wattscooking.md](../wattscooking.md) (kept outsi
 - [x] **T4.2** System Health & KPIs dashboard page (`dashboard/src/pages/SystemHealthKpis.jsx`)
 - [x] **T5.1** End-to-end demo scenario script (`scripts/e2e_scenario.py`)
 - [x] **T5.2** Real HAL drivers (`pzem004t.py`, `ina219.py`, `gpio_relays.py`) + `edge/edge-controller.service`
+
+## Member B (Cloud and Analytics) Status
+- [x] **T0.6** Clone repo, enable `.githooks`, copy `.env.example` to `.env`, create `b/` branch
+- [x] **T1.1** Review and approve `docs/contracts.md` (A+B)
+- [x] **T1.5** `cloud/docker-compose.yml` (Mosquitto + PostgreSQL from `.env`), SQL migrations (`cloud/db/migrations/001_initial.sql`), and migration runner (`cloud/db/migrate.js`)
+- [x] **T1.6** Node service scaffold (`cloud/src/config.js`, redacting `cloud/src/logger.js`, `/health` endpoint)
+- [x] **T1.7** MQTT subscriber (`cloud/src/mqtt.js`) and idempotent `up` ingest (`cloud/src/ingest.js`)
+- [ ] **T2.4** REST API (`/api/live`, `/api/readings`, `/api/relays`, `/api/relay-events`, `POST /api/commands`) and WebSocket `/ws`
+- [ ] **T2.5** Dashboard scaffold (Vite + React + Recharts router) and Live page
+- [ ] **T3.3** Idempotent `sync` batch ingest, `sync_state` tracking, gap detection, cumulative `ack` publisher
+- [ ] **T3.4** Device online/offline from Last Will + silence timeout, ping/pong RTT, Live page controls & command history
+- [ ] **T4.3** Cost, baseline vs actual, savings %, peak reduction %, solar self-consumption %, and `/api/kpi`
+- [ ] **T4.4** 14-day synthetic history seed script (`cloud/seed/generate_history.js`) and hour-of-day forecast
+- [ ] **T4.5** Dashboard Analytics page (cost by day/band, forecast chart, savings tiles)
+- [ ] **T5.3** Production hardening & deployment prep (CORS locked, Bearer token required; ask human before deploying)
+- [ ] **T5.4** Documentation (`README.md` + `docs/api.md`)
+- [ ] **T5.5** Final security review (`check_secrets.py --range HEAD`, `git ls-files` audit)
+- [ ] **T5.6** End-to-end demo rehearsal, merge to `main` & tag `v1.0-software` (with human confirmation)
