@@ -1,0 +1,18 @@
+[Unit]
+Description=Edge Energy Controller
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/watt-s-cooking
+EnvironmentFile=/home/pi/watt-s-cooking/.env
+ExecStart=/home/pi/watt-s-cooking/.venv/bin/python3 edge/main.py
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

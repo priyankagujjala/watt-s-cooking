@@ -54,3 +54,22 @@ mqtt:
 
 # SQLite
 db_path: ${EDGE_DB_PATH:-./data/edge.db}
+
+# Hardware (used only when MOCK=false on Raspberry Pi)
+hardware:
+  pzem004t:
+    port: /dev/ttyAMA0
+    baudrate: 9600
+    address: 1
+  ina219:
+    bus: 1
+    address: 0x40
+    shunt_ohms: 0.1
+    max_amps: 3.2
+  gpio:
+    active_low: true
+    pins:
+      ac: 17
+      ev_charger: 27
+      water_heater: 22
+      lighting: 23
