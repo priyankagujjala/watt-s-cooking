@@ -1,0 +1,5 @@
+[
+  { "band": "off_peak", "start_time": "22:00", "end_time": "06:00", "price_per_kwh": 4 },
+  { "band": "normal",   "start_time": "06:00", "end_time": "18:00", "price_per_kwh": 6 },
+  { "band": "peak",     "start_time": "18:00", "end_time": "22:00", "price_per_kwh": 9 }
+]

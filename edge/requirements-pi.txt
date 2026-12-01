@@ -1,0 +1,5 @@
+# Raspberry Pi only — real hardware drivers
+# Install ONLY on the Pi: pip install -r requirements-pi.txt
+pyserial>=3.5
+smbus2>=0.4
+RPi.GPIO>=0.7
