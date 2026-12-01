@@ -32,9 +32,9 @@ See the full execution plan in [wattscooking.md](../wattscooking.md) (kept outsi
 - [x] **T2.5** Dashboard scaffold (Vite + React + Recharts router) and Live page
 - [x] **T3.3** Idempotent `sync` batch ingest, `sync_state` tracking, gap detection, cumulative `ack` publisher
 - [x] **T3.4** Device online/offline from Last Will + silence timeout, ping/pong RTT, Live page controls & command history
-- [ ] **T4.3** Cost, baseline vs actual, savings %, peak reduction %, solar self-consumption %, and `/api/kpi`
-- [ ] **T4.4** 14-day synthetic history seed script (`cloud/seed/generate_history.js`) and hour-of-day forecast
-- [ ] **T4.5** Dashboard Analytics page (cost by day/band, forecast chart, savings tiles)
+- [x] **T4.3** Cost, baseline vs actual, savings %, peak reduction %, solar self-consumption %, and `/api/kpi`
+- [x] **T4.4** 14-day synthetic history seed script (`cloud/seed/generate_history.js`) and hour-of-day forecast
+- [x] **T4.5** Dashboard Analytics page (cost by day/band, forecast chart, savings tiles)
 - [ ] **T5.3** Production hardening & deployment prep (CORS locked, Bearer token required; ask human before deploying)
 - [ ] **T5.4** Documentation (`README.md` + `docs/api.md`)
 - [ ] **T5.5** Final security review (`check_secrets.py --range HEAD`, `git ls-files` audit)

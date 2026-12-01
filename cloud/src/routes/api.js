@@ -1,5 +1,12 @@
 import crypto from 'node:crypto';
 import express from 'express';
+import {
+  computeCostAndSavings,
+  computeHourlyForecast,
+  fetchReadingsForAnalytics,
+  loadTariffRateMap,
+} from '../analytics.js';
+import { getDeviceKpi } from '../kpi.js';
 
 const RELAY_NAMES = ['ac', 'ev_charger', 'water_heater', 'lighting'];
 const ALLOWED_CMD_TYPES = new Set(['set_relay', 'set_limits', 'set_tariff', 'clear_overrides']);
@@ -70,7 +77,7 @@ export function createApiRouter({ config, pool, mqttService, log }) {
         pool.query(
           `SELECT device_id, seq, ts, total_power_w, solar_power_w, net_load_w,
                   tariff_band, limit_w, relays, buffered, received_at
-           FROM readings WHERE device_id = $1 ORDER BY seq DESC LIMIT 1`,
+           FROM readings WHERE device_id = $1 ORDER BY ts DESC, seq DESC LIMIT 1`,
           [deviceId],
         ),
         pool.query(
@@ -153,7 +160,7 @@ export function createApiRouter({ config, pool, mqttService, log }) {
       const deviceId = getDeviceId(req);
       const [readRes, evRes] = await Promise.all([
         pool.query(
-          'SELECT ts, relays FROM readings WHERE device_id = $1 ORDER BY seq DESC LIMIT 1',
+          'SELECT ts, relays FROM readings WHERE device_id = $1 ORDER BY ts DESC, seq DESC LIMIT 1',
           [deviceId],
         ),
         pool.query(
@@ -278,6 +285,74 @@ export function createApiRouter({ config, pool, mqttService, log }) {
       });
     } catch (err) {
       return next(err);
+    }
+  });
+
+  router.get('/analytics/cost', async (req, res, next) => {
+    try {
+      const deviceId = getDeviceId(req);
+      const days = Math.min(90, Math.max(1, Number(req.query.days || 14)));
+      const [readings, rateMap] = await Promise.all([
+        fetchReadingsForAnalytics(pool, deviceId, days),
+        loadTariffRateMap(pool),
+      ]);
+      const result = computeCostAndSavings(readings, rateMap);
+      res.json({
+        device_id: deviceId,
+        days,
+        totals: result.totals,
+        by_day: result.by_day,
+        by_band: result.by_band,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/analytics/savings', async (req, res, next) => {
+    try {
+      const deviceId = getDeviceId(req);
+      const days = Math.min(90, Math.max(1, Number(req.query.days || 14)));
+      const [readings, rateMap] = await Promise.all([
+        fetchReadingsForAnalytics(pool, deviceId, days),
+        loadTariffRateMap(pool),
+      ]);
+      const result = computeCostAndSavings(readings, rateMap);
+      res.json({
+        device_id: deviceId,
+        days,
+        ...result.savings,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/analytics/forecast', async (req, res, next) => {
+    try {
+      const deviceId = getDeviceId(req);
+      const days = Math.min(90, Math.max(1, Number(req.query.days || 14)));
+      const [readings, rateMap] = await Promise.all([
+        fetchReadingsForAnalytics(pool, deviceId, days),
+        loadTariffRateMap(pool),
+      ]);
+      const forecast = computeHourlyForecast(readings, rateMap);
+      res.json({
+        device_id: deviceId,
+        ...forecast,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/kpi', async (req, res, next) => {
+    try {
+      const deviceId = getDeviceId(req);
+      const kpi = await getDeviceKpi(pool, deviceId);
+      res.json(kpi);
+    } catch (err) {
+      next(err);
     }
   });
 

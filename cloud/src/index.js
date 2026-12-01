@@ -3,6 +3,7 @@ import { loadConfig } from './config.js';
 import { createLogger } from './logger.js';
 import { createPool } from './db.js';
 import { ingestWithSyncTracking } from './sync.js';
+import { getDeviceKpi } from './kpi.js';
 import {
   handleDeviceStatus,
   handlePong,
@@ -46,15 +47,27 @@ async function main() {
   let wsHub = null;
   let mqttService = null;
 
+  async function broadcastKpi(deviceId) {
+    if (!wsHub) return;
+    try {
+      const kpi = await getDeviceKpi(pool, deviceId);
+      wsHub.broadcast('kpi', kpi);
+    } catch (err) {
+      log.debug('KPI broadcast skipped', { error: err });
+    }
+  }
+
   async function processEnvelopes(deviceId, rawItems) {
     const items = Array.isArray(rawItems) ? rawItems : [rawItems];
     const { results, syncState } = await ingestWithSyncTracking(pool, deviceId, items);
     if (!syncState) return;
 
+    let hasRelayEvent = false;
     if (wsHub) {
       for (let i = 0; i < results.length; i += 1) {
         if (results[i].inserted && items[i]) {
           wsHub.broadcast(items[i].kind, items[i]);
+          if (items[i].kind === 'relay_event') hasRelayEvent = true;
         }
       }
     }
@@ -64,6 +77,10 @@ async function main() {
         up_to_seq: syncState.last_contiguous_seq,
         ts: new Date().toISOString(),
       });
+    }
+
+    if (hasRelayEvent || items.length > 1) {
+      await broadcastKpi(deviceId);
     }
   }
 
@@ -87,14 +104,16 @@ async function main() {
     onStatus: async (deviceId, payload) => {
       await handleDeviceStatus(pool, deviceId, payload, wsHub, log);
     },
-    onCmdAck: async (_deviceId, ack) => {
+    onCmdAck: async (deviceId, ack) => {
       const updated = await handleCmdAck(pool, ack);
       log.info('Processed cmd_ack', updated);
+      await broadcastKpi(deviceId);
     },
     onPong: async (deviceId, payload) => {
       const sample = await handlePong(pool, deviceId, payload);
       if (sample) {
         log.debug('Recorded pong RTT', sample);
+        await broadcastKpi(deviceId);
       }
     },
   });
