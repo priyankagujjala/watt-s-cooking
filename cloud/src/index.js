@@ -2,7 +2,13 @@ import http from 'node:http';
 import { loadConfig } from './config.js';
 import { createLogger } from './logger.js';
 import { createPool } from './db.js';
-import { ingestEnvelope } from './ingest.js';
+import { ingestWithSyncTracking } from './sync.js';
+import {
+  handleDeviceStatus,
+  handlePong,
+  pingOnlineDevices,
+  sweepSilentDevices,
+} from './monitor.js';
 import { createMqttService } from './mqtt.js';
 import { createApp } from './app.js';
 import { createWsHub } from './ws.js';
@@ -38,20 +44,58 @@ async function main() {
   const pool = createPool(config.db);
 
   let wsHub = null;
+  let mqttService = null;
 
-  const mqttService = createMqttService({
+  async function processEnvelopes(deviceId, rawItems) {
+    const items = Array.isArray(rawItems) ? rawItems : [rawItems];
+    const { results, syncState } = await ingestWithSyncTracking(pool, deviceId, items);
+    if (!syncState) return;
+
+    if (wsHub) {
+      for (let i = 0; i < results.length; i += 1) {
+        if (results[i].inserted && items[i]) {
+          wsHub.broadcast(items[i].kind, items[i]);
+        }
+      }
+    }
+
+    if (mqttService?.isConnected() && syncState.last_contiguous_seq > 0) {
+      await mqttService.publish(`home/${deviceId}/ack`, {
+        up_to_seq: syncState.last_contiguous_seq,
+        ts: new Date().toISOString(),
+      });
+    }
+  }
+
+  mqttService = createMqttService({
     config,
     log: createLogger('mqtt'),
-    onUp: async (_deviceId, envelope) => {
-      const result = await ingestEnvelope(pool, envelope);
-      log.debug('Ingested up envelope', result);
-      if (wsHub) {
-        wsHub.broadcast(envelope.kind, envelope);
-      }
+    onUp: async (deviceId, envelope) => {
+      await processEnvelopes(envelope?.device_id || deviceId, [envelope]);
+    },
+    onSync: async (deviceId, batch) => {
+      const targetDevice = batch?.device_id || deviceId;
+      const items = Array.isArray(batch?.items) ? batch.items : [];
+      log.info('Received sync batch', {
+        deviceId: targetDevice,
+        fromSeq: batch?.from_seq,
+        toSeq: batch?.to_seq,
+        count: items.length,
+      });
+      await processEnvelopes(targetDevice, items);
+    },
+    onStatus: async (deviceId, payload) => {
+      await handleDeviceStatus(pool, deviceId, payload, wsHub, log);
     },
     onCmdAck: async (_deviceId, ack) => {
       const updated = await handleCmdAck(pool, ack);
       log.info('Processed cmd_ack', updated);
+    },
+    onPong: async (deviceId, payload) => {
+      const sample = await handlePong(pool, deviceId, payload);
+      if (sample) {
+        log.debug('Recorded pong RTT', sample);
+      }
     },
   });
 
@@ -59,12 +103,26 @@ async function main() {
   const server = http.createServer(app);
   wsHub = createWsHub(server, log);
 
+  const sweepTimer = setInterval(() => {
+    sweepSilentDevices(pool, config.offlineTimeoutMs, wsHub, log).catch((err) => {
+      log.error('Silence timeout sweep error', { error: err });
+    });
+  }, 5000);
+
+  const pingTimer = setInterval(() => {
+    pingOnlineDevices(pool, mqttService, log).catch((err) => {
+      log.error('Ping probe error', { error: err });
+    });
+  }, config.pingIntervalMs);
+
   server.listen(config.apiPort, () => {
     log.info('Cloud API + WS listening', { port: config.apiPort, env: config.nodeEnv });
   });
 
   async function shutdown(sig) {
     log.info('Shutting down', { signal: sig });
+    clearInterval(sweepTimer);
+    clearInterval(pingTimer);
     await wsHub.close();
     server.close();
     await mqttService.close();

@@ -30,8 +30,8 @@ See the full execution plan in [wattscooking.md](../wattscooking.md) (kept outsi
 - [x] **T1.7** MQTT subscriber (`cloud/src/mqtt.js`) and idempotent `up` ingest (`cloud/src/ingest.js`)
 - [x] **T2.4** REST API (`/api/live`, `/api/readings`, `/api/relays`, `/api/relay-events`, `POST /api/commands`) and WebSocket `/ws`
 - [x] **T2.5** Dashboard scaffold (Vite + React + Recharts router) and Live page
-- [ ] **T3.3** Idempotent `sync` batch ingest, `sync_state` tracking, gap detection, cumulative `ack` publisher
-- [ ] **T3.4** Device online/offline from Last Will + silence timeout, ping/pong RTT, Live page controls & command history
+- [x] **T3.3** Idempotent `sync` batch ingest, `sync_state` tracking, gap detection, cumulative `ack` publisher
+- [x] **T3.4** Device online/offline from Last Will + silence timeout, ping/pong RTT, Live page controls & command history
 - [ ] **T4.3** Cost, baseline vs actual, savings %, peak reduction %, solar self-consumption %, and `/api/kpi`
 - [ ] **T4.4** 14-day synthetic history seed script (`cloud/seed/generate_history.js`) and hour-of-day forecast
 - [ ] **T4.5** Dashboard Analytics page (cost by day/band, forecast chart, savings tiles)

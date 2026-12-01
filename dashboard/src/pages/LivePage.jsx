@@ -25,29 +25,40 @@ const TARIFF_LABELS = {
 };
 
 function formatTimeShort(iso) {
-  if (!iso) return '';
+  if (!iso) return '—';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
-export default function LivePage({ apiBase = '', deviceId = 'pi-home-01', wsUrl = null }) {
+export default function LivePage({
+  apiBase = '',
+  apiToken = '',
+  deviceId = 'pi-home-01',
+  wsUrl = null,
+}) {
   const [live, setLive] = useState(null);
   const [history, setHistory] = useState([]);
+  const [commands, setCommands] = useState([]);
   const [error, setError] = useState(null);
+  const [cmdFeedback, setCmdFeedback] = useState(null);
+  const [sendingKey, setSendingKey] = useState(null);
 
   const loadInitial = useCallback(async () => {
     try {
-      const [liveRes, readRes] = await Promise.all([
+      const [liveRes, readRes, cmdRes] = await Promise.all([
         fetch(`${apiBase}/api/live?device_id=${encodeURIComponent(deviceId)}`),
         fetch(`${apiBase}/api/readings?device_id=${encodeURIComponent(deviceId)}&limit=90`),
+        fetch(`${apiBase}/api/commands?device_id=${encodeURIComponent(deviceId)}&limit=15`),
       ]);
       if (!liveRes.ok) throw new Error(`/api/live HTTP ${liveRes.status}`);
       if (!readRes.ok) throw new Error(`/api/readings HTTP ${readRes.status}`);
       const liveJson = await liveRes.json();
       const readJson = await readRes.json();
+      const cmdJson = cmdRes.ok ? await cmdRes.json() : { items: [] };
       setLive(liveJson);
       setHistory(readJson.items || []);
+      setCommands(cmdJson.items || []);
       setError(null);
     } catch (err) {
       setError(err.message);
@@ -128,6 +139,32 @@ export default function LivePage({ apiBase = '', deviceId = 'pi-home-01', wsUrl 
     return () => ws.close();
   }, [deviceId, wsUrl]);
 
+  const sendCommand = async (key, type, payload) => {
+    setSendingKey(key);
+    setCmdFeedback(null);
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (apiToken) {
+        headers.Authorization = `Bearer ${apiToken}`;
+      }
+      const res = await fetch(`${apiBase}/api/commands`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ device_id: deviceId, type, payload }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.error || `HTTP ${res.status}`);
+      }
+      setCmdFeedback({ type: 'success', message: `Sent ${type} command (${json.status}).` });
+      loadInitial();
+    } catch (err) {
+      setCmdFeedback({ type: 'error', message: `Command failed: ${err.message}` });
+    } finally {
+      setSendingKey(null);
+    }
+  };
+
   const chartData = useMemo(
     () =>
       history.map((r) => ({
@@ -138,9 +175,11 @@ export default function LivePage({ apiBase = '', deviceId = 'pi-home-01', wsUrl 
   );
 
   const latest = live?.latest_reading;
+  const sync = live?.sync_state || {};
   const bandKey = latest?.tariff_band || 'normal';
   const bandInfo = TARIFF_LABELS[bandKey] || TARIFF_LABELS.normal;
   const online = Boolean(live?.device?.online);
+  const backlog = Number(sync.backlog || 0);
 
   return (
     <div className="live-container">
@@ -148,12 +187,16 @@ export default function LivePage({ apiBase = '', deviceId = 'pi-home-01', wsUrl 
         <div>
           <h1>Live Home Energy</h1>
           <p className="live-subtitle">
-            Device <code>{deviceId}</code> · Seq <code>{latest?.seq ?? '—'}</code>
+            Device <code>{deviceId}</code> · Seq <code>{latest?.seq ?? '—'}</code> · Last seen{' '}
+            <span>{formatTimeShort(live?.device?.last_seen)}</span>
           </p>
         </div>
         <div className="live-chips">
           <span className={`live-chip tariff ${bandInfo.cls}`}>
             Tariff: {bandInfo.label} ({bandInfo.rate})
+          </span>
+          <span className={`live-chip sync ${backlog > 0 ? 'pending' : 'synced'}`}>
+            {backlog > 0 ? `Sync Backlog: ${backlog}` : 'Synced (0 backlog)'}
           </span>
           <span className={`live-chip status ${online ? 'online' : 'offline'}`}>
             {online ? 'ONLINE' : 'OFFLINE'}
@@ -162,6 +205,7 @@ export default function LivePage({ apiBase = '', deviceId = 'pi-home-01', wsUrl 
       </header>
 
       {error && <div className="live-alert error">Unable to load live data: {error}</div>}
+      {cmdFeedback && <div className={`live-alert ${cmdFeedback.type}`}>{cmdFeedback.message}</div>}
 
       <section className="live-metrics">
         <div className="live-metric-card">
@@ -210,7 +254,17 @@ export default function LivePage({ apiBase = '', deviceId = 'pi-home-01', wsUrl 
       </section>
 
       <section className="live-section">
-        <h2>Appliance Relays</h2>
+        <div className="live-section-head">
+          <h2>Appliance Relays &amp; Remote Control</h2>
+          <button
+            type="button"
+            className="live-btn secondary"
+            disabled={sendingKey !== null}
+            onClick={() => sendCommand('clear', 'clear_overrides', {})}
+          >
+            {sendingKey === 'clear' ? 'Clearing...' : 'Clear Overrides'}
+          </button>
+        </div>
         <div className="live-relay-grid">
           {Object.entries(RELAY_META).map(([key, meta]) => {
             const info = live?.relays?.[key] || { state: true, last_reason: 'startup' };
@@ -232,9 +286,59 @@ export default function LivePage({ apiBase = '', deviceId = 'pi-home-01', wsUrl 
                     <span>Updated: {formatTimeShort(info.last_changed_ts)}</span>
                   )}
                 </div>
+                {meta.essential ? (
+                  <span className="live-protected-note">Protected — never shed</span>
+                ) : (
+                  <button
+                    type="button"
+                    className={`live-btn ${isOn ? 'turn-off' : 'turn-on'}`}
+                    disabled={sendingKey !== null}
+                    onClick={() => sendCommand(key, 'set_relay', { relay: key, state: !isOn })}
+                  >
+                    {sendingKey === key ? 'Sending...' : isOn ? 'Turn Off' : 'Turn On'}
+                  </button>
+                )}
               </div>
             );
           })}
+        </div>
+      </section>
+
+      <section className="live-section">
+        <h2>Recent Command History</h2>
+        <div className="live-table-wrap">
+          <table className="live-table">
+            <thead>
+              <tr>
+                <th>Sent</th>
+                <th>Type</th>
+                <th>Payload</th>
+                <th>Status</th>
+                <th>RTT</th>
+              </tr>
+            </thead>
+            <tbody>
+              {commands.length === 0 ? (
+                <tr>
+                  <td colSpan={5} style={{ textAlign: 'center', color: '#64748b' }}>
+                    No remote commands sent yet.
+                  </td>
+                </tr>
+              ) : (
+                commands.map((c) => (
+                  <tr key={c.cmd_id}>
+                    <td>{formatTimeShort(c.sent_at)}</td>
+                    <td><code>{c.type}</code></td>
+                    <td><code>{JSON.stringify(c.payload)}</code></td>
+                    <td>
+                      <span className={`live-cmd-status ${c.status}`}>{c.status}</span>
+                    </td>
+                    <td>{c.rtt_ms != null ? `${c.rtt_ms} ms` : '—'}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </section>
     </div>
