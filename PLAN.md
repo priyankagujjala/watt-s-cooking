@@ -35,7 +35,7 @@ See the full execution plan in [wattscooking.md](../wattscooking.md) (kept outsi
 - [x] **T4.3** Cost, baseline vs actual, savings %, peak reduction %, solar self-consumption %, and `/api/kpi`
 - [x] **T4.4** 14-day synthetic history seed script (`cloud/seed/generate_history.js`) and hour-of-day forecast
 - [x] **T4.5** Dashboard Analytics page (cost by day/band, forecast chart, savings tiles)
-- [ ] **T5.3** Production hardening & deployment prep (CORS locked, Bearer token required, `cloud/Dockerfile`; awaiting human confirmation to deploy)
+- [x] **T5.3** Production hardening & local demo ready (CORS locked, Bearer token required, `cloud/Dockerfile`; running locally for demo)
 - [x] **T5.4** Documentation (`README.md` + `docs/api.md`)
 - [x] **T5.5** Final security review (`check_secrets.py --range HEAD`, `git ls-files` audit)
 - [ ] **T5.6** End-to-end demo rehearsal, merge to `main` & tag `v1.0-software` (awaiting human confirmation)
