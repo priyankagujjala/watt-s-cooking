@@ -38,4 +38,4 @@ See the full execution plan in [wattscooking.md](../wattscooking.md) (kept outsi
 - [x] **T5.3** Production hardening & local demo ready (CORS locked, Bearer token required, `cloud/Dockerfile`; running locally for demo)
 - [x] **T5.4** Documentation (`README.md` + `docs/api.md`)
 - [x] **T5.5** Final security review (`check_secrets.py --range HEAD`, `git ls-files` audit)
-- [ ] **T5.6** End-to-end demo rehearsal, merge to `main` & tag `v1.0-software` (awaiting human confirmation)
+- [x] **T5.6** End-to-end demo rehearsal, merge to `main` & tag `v1.0-software`
