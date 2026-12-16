@@ -7,7 +7,7 @@ See the full execution plan in [wattscooking.md](../wattscooking.md) (kept outsi
 - [x] **T0.2** Git safety guard files & README
 - [x] **T0.3** Git hooks enabled (`core.hooksPath .githooks`)
 - [x] **T0.4** Guard self-test verified
-- [ ] **T0.5** Push bootstrap commit to `main` (committed locally; awaiting human confirmation to push)
+- [x] **T0.5** Push bootstrap commit to `main` (`a0ef01e`)
 - [ ] **T1.1** `docs/contracts.md` drafted (awaiting A+B approval)
 - [x] **T1.2** HAL base interfaces & mocks (`edge/hal/`)
 - [x] **T1.3** Household & solar simulator (`edge/simulator/household.py`)
